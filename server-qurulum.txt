@@ -1,0 +1,77 @@
+AZTEXIMPORT SAYTININ SERVERƏ QURULUM TƏLİMATI
+==============================================
+
+Bu layihə "Full-stack" strukturunda qurulub:
+- Frontend: React (Vite)
+- Backend: Node.js (Express server.ts)
+
+Sisteminizin Serverdə (məsələn, Ubuntu VPS) işləməsi üçün aşağıdakı addımları ardıcıl yerinə yetirin:
+
+# 1. Tələblər (Prerequisites)
+Serverinizdə aşağıdakıların quraşdırıldığından əmin olun:
+- Node.js (V18 və ya daha yüksək)
+- npm (Node Package Manager)
+- Git (layihəni yükləmək üçün)
+- Nginx (və ya Apache) - domenin yönləndirilməsi üçün (Reverse Proxy)
+
+# 2. Layihənin Serverə Yüklənməsi
+Layihə fayllarını serverinizə kopyalayın (FTP, SCP, ZIP və ya Git vasitəsilə).
+Terminalda layihə qovluğuna daxil olun:
+`cd /var/www/azteximport`
+
+# 3. Paketlərin Yüklənməsi
+Terminalda aşağıdakı əmri icra edərək lazımi paketləri yükləyin:
+`npm install`
+
+# 4. Proyektin Build Olunması (Deploy-a hazırlıq)
+Layihənin həm müştəri (client), həm də server tərəfini production üçün hazırlamaq məqsədilə aşağıdakı əmri işlədin:
+`npm run build`
+Bu proses `dist` qovluğu yaradacaq. Server proqramı isə `dist/server.cjs` olaraq hazırlanacaq.
+
+# 5. Serverdə İşə Salma (PM2 istifadə edərək)
+Layihənin arxa planda kəsilmədən işləməsi üçün PM2 istifadə etmək məsləhətdir.
+1) PM2-ni qlobal yükləyin (əgər yoxdursa):
+   `npm install -g pm2`
+
+2) Proyekti PM2 ilə başladın:
+   `pm2 start dist/server.cjs --name "azteximport"`
+
+3) Server yenidən başlayanda PM2-nin avtomatik işə düşməsi üçün:
+   `pm2 startup`
+   `pm2 save`
+
+*Qeyd: Sayt default olaraq 3000 portunda çalışır (http://localhost:3000).*
+
+# 6. Nginx Yönləndirməsi (Reverse Proxy & Domen)
+Sayta domendən (məsələn, azteximport.az) daxil olmaq üçün Nginx konfiqurasiyası edin.
+
+/etc/nginx/sites-available/azteximport.az faylı yaradın və bu blokları əlavə edin:
+```nginx
+server {
+    listen 80;
+    server_name azteximport.az www.azteximport.az;
+
+    location / {
+        proxy_pass http://localhost:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+    }
+}
+```
+
+Sonra:
+`sudo ln -s /etc/nginx/sites-available/azteximport.az /etc/nginx/sites-enabled/`
+`sudo nginx -t`
+`sudo systemctl restart nginx`
+
+SSL (HTTPS) quraşdırmaq üçün `certbot` istifadə edə bilərsiniz:
+`sudo ufw allow 'Nginx Full'`
+`sudo apt install python3-certbot-nginx`
+`sudo certbot --nginx -d azteximport.az -d www.azteximport.az`
+
+# 7. Məlumatlar (Verilənlər Bazası Haqqında Qeyd)
+Prototip olaraq saytda bütün məlumatlar `.data/aztex_db.json` faylında saxlanılır.
+Buna görə də proqramın (Node.js/PM2) bu qovluğa yazma/oxuma (read/write) hüquqlarının olduğundan əmin olun. Əgər gələcəkdə PostgreSQL və ya MongoDB kimi professional bazalara keçmək istəsəniz, sadəcə `server.ts` faylındakı `getDb()` və API çağırışlarını uyğunlaşdırmaq kifayətdir.
